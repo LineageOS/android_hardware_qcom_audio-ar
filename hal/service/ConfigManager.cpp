@@ -10,6 +10,7 @@
 #include <log/log.h>
 #include <tinyxml2.h>
 #include <unistd.h>
+#include <functional>
 
 #include <system/audio_config.h>
 
