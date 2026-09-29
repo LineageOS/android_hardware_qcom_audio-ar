@@ -327,6 +327,9 @@ StreamInWorkerLogic::Status StreamInWorkerLogic::cycle() {
                 populateReplyWrongState(&reply, command);
             }
             break;
+        case Tag::flushFromFrame:
+            reply.status = STATUS_INVALID_OPERATION;
+            break;
     }
     reply.state = mState;
 
@@ -797,6 +800,9 @@ StreamOutWorkerLogic::Status StreamOutAsyncWorkerLogic::cycle() {
                 break;
             }
         } break;
+        case Tag::flushFromFrame:
+            reply.status = STATUS_INVALID_OPERATION;
+            break;
     }
     reply.state = mState;
 
@@ -1021,6 +1027,9 @@ StreamOutWorkerLogic::Status StreamOutWorkerLogic::cycle() {
                 populateReplyWrongState(&reply, command);
             }
         } break;
+        case Tag::flushFromFrame:
+            reply.status = STATUS_INVALID_OPERATION;
+            break;
     }
     reply.state = mState;
 
