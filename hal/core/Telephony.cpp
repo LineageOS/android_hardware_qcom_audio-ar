@@ -467,10 +467,11 @@ void Telephony::onExternalDeviceConnectionChanged(const AudioDevice& extDevice,
              iter++;
         }
         if (CRSPluginDevices.empty()) {
-            mRxDevice = kDefaultRxDevice;
-            mTxDevice = getMatchingTxDevice(mRxDevice);
-            if (mIsCRSStarted)
+            if (mIsCRSStarted) {
+                mRxDevice = kDefaultRxDevice;
+                mTxDevice = getMatchingTxDevice(mRxDevice);
                 updateDevices();
+            }
         } else {
             if (mIsCRSStarted)
                 updateDevices();
@@ -525,10 +526,11 @@ void Telephony::onBluetoothScoEvent(const bool& enable) {
                  iter++;
             }
             if (CRSPluginDevices.empty()) {
-                mRxDevice = kDefaultRxDevice;
-                mTxDevice = getMatchingTxDevice(mRxDevice);
-                if (mIsCRSStarted)
+                if (mIsCRSStarted) {
+                    mRxDevice = kDefaultRxDevice;
+                    mTxDevice = getMatchingTxDevice(mRxDevice);
                     updateDevices();
+                }
             } else {
                 if (mIsCRSStarted)
                     updateDevices();
@@ -689,10 +691,13 @@ void Telephony::reconfigure(const SetUpdates& newUpdates) {
                  if (mPalCrsHandle != nullptr) {
                      stopCrsLoopback();
                  }
-                 mSetUpdates.mIsCrsCall = newUpdates.mIsCrsCall;
                  mIsCRSStarted  = false;
                  LOG(DEBUG) << __func__ << ": stop CRS call";
              }
+         }
+         //Full sync when VSID matches
+         if (mSetUpdates.mVSID == newUpdates.mVSID) {
+             mSetUpdates = newUpdates;
          }
     }
 

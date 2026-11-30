@@ -51,6 +51,9 @@ PRODUCT_PACKAGES += fai__4.14.0_0.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.18_a
 PRODUCT_PACKAGES += fai__4.5.1_0.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.18_adsp.pmd
 PRODUCT_PACKAGES += fai__4.6.3_0.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.18_adsp.pmd
 PRODUCT_PACKAGES += fai__3.0.0_0.0__eai_3.18_adsp.pmd
+PRODUCT_PACKAGES += fai__2.20.0_0.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.18_adsp.pmd
+PRODUCT_PACKAGES += fai__2.0.0_1.0__3.0.0_0.0__3.1.2_0.0__3.2.0_0.1__eai_3.18_adsp.pmd
+
 
 # Adding WNR Model File
 PRODUCT_PACKAGES += wind_filter__1.0__48k__2ch__16b__eai_5.5.eai
@@ -229,4 +232,6 @@ vendor.audio.gsl.shmem.dmaheap.uncached=true
 AUDIO_FEATURE_ENABLED_GKI := true
 BUILD_AUDIO_TECHPACK_SOURCE := true
 
-include vendor/qcom/opensource/audio-hal/primary-hal/configs/malabar/audio-properties.mk
+include vendor/qcom/opensource/audio-hal/primary-hal/configs/$(TARGET_BOARD_PLATFORM)/audio-properties.mk
+# C2 Audio
+include vendor/qcom/opensource/audio-hal/primary-hal/configs/$(TARGET_BOARD_PLATFORM)/codec2_config.mk
