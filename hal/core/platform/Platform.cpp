@@ -846,6 +846,14 @@ void Platform::updateScreenRotation(const IModule::ScreenRotation in_rotation) n
         notifyDeviceRotation();
     }
 
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+    pal_param_oplus_screen_rotation_t palRotation{.rotation =
+                                                          90 * static_cast<int32_t>(in_rotation)};
+    if (::pal_set_param(PAL_PARAM_ID_OPLUS_SCREEN_ROTATION, &palRotation, sizeof(palRotation))) {
+        LOG(ERROR) << __func__ << ": PAL_PARAM_ID_OPLUS_SCREEN_ROTATION failed";
+    }
+#endif
+
     // set for hdr params
     if (in_rotation == IModule::ScreenRotation::DEG_90 ||
         in_rotation == IModule::ScreenRotation::DEG_270) {
