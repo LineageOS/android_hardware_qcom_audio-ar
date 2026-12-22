@@ -138,6 +138,11 @@ cc_library_static {
     owner: "qti",
     vendor: true,
 
+    cflags: select(soong_config_variable("qtiaudio", "pal_oplus_speaker_protection"), {
+        true: ["-DPAL_OPLUS_SPEAKER_PROTECTION"],
+        default: [],
+    }),
+
     srcs: [
         "platform/AudioUsecase.cpp",
         "platform/Platform.cpp",
