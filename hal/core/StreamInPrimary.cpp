@@ -175,6 +175,11 @@ ndk::ScopedAStatus StreamInPrimary::configureConnectedDevices_I() {
             LOG(ERROR) << __func__ << mLogPrefix << " failed pal_stream_set_device, ret:" << ret;
             return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
         }
+#ifdef OPLUS_OCAI_RECORD
+        if (mOcaiRecord) {
+            mOcaiRecord->setDevices(mConnectedDevices);
+        }
+#endif
     }
 
     auto devicesString = [](std::string prev, const auto& device) {
@@ -389,6 +394,16 @@ void StreamInPrimary::resume() {
     LOG(VERBOSE) << __func__ << mLogPrefix << ": framecount " << frameCount << " mFrameSizeBytes "
                  << mFrameSizeBytes;
 #endif
+#ifdef OPLUS_OCAI_RECORD
+    mTransferSizeBytes = palBuffer.size;
+    if (mOcaiRecord && !mOcaiRecord->prepareTransfer(&palBuffer)) {
+        LOG(ERROR) << __func__ << mLogPrefix << ": no record algorithm block in "
+                   << mTransferSizeBytes << " bytes";
+        memset(buffer, 0, mTransferSizeBytes);
+        *actualFrameCount = frameCount;
+        return onReadError(frameCount);
+    }
+#endif
     if (mTag == Usecase::HOTWORD_RECORD &&
         std::get<HotwordRecord>(mExt).isStRecord()) {
         if (std::get<HotwordRecord>(mExt).getPalHandle(mMixPortConfig) != mPalHandle) {
@@ -423,11 +438,21 @@ void StreamInPrimary::resume() {
         LOG(ERROR) << __func__ << mLogPrefix << " read failed, ret:" << std::to_string(bytesRead);
         //reset the palBuffer if read error happened to avoid unexpectced noise.
         memset(palBuffer.buffer, 0, palBuffer.size);
+#ifdef OPLUS_OCAI_RECORD
+        if (mOcaiRecord) {
+            memset(buffer, 0, mTransferSizeBytes);
+        }
+#endif
         *actualFrameCount = frameCount;
          return onReadError(frameCount);
     }
     else {
         *actualFrameCount = static_cast<size_t>(bytesRead) / mFrameSizeBytes;
+#ifdef OPLUS_OCAI_RECORD
+        if (mOcaiRecord) {
+            *actualFrameCount = mOcaiRecord->process(buffer, bytesRead);
+        }
+#endif
     }
 
 #ifdef VERY_VERBOSE_LOGGING
@@ -815,6 +840,13 @@ void StreamInPrimary::configure() {
         mPlatform.configurePalDevices(mMixPortConfig, palDevices);
     }
 
+#ifdef OPLUS_OCAI_RECORD
+    if (mTag == Usecase::PCM_RECORD) {
+        mOcaiRecord = OcaiRecord::create(mMixPortConfig, mConnectedDevices, mTransferSizeBytes,
+                                         attr.get());
+    }
+#endif
+
     uint64_t cookie = reinterpret_cast<uint64_t>(this);
     pal_stream_callback palFn = nullptr;
 
@@ -836,6 +868,11 @@ void StreamInPrimary::configure() {
         bufConfig.bufferSize = durationMs *
                     (mMixPortConfig.sampleRate.value().value /1000) * frameSizeInBytes;
     }
+#ifdef OPLUS_OCAI_RECORD
+    if (mOcaiRecord) {
+        bufConfig.bufferSize = mOcaiRecord->getInputBufferSize();
+    }
+#endif
     const size_t ringBufSizeInBytes = bufConfig.bufferSize;
     const size_t ringBufCount = bufConfig.bufferCount;
     auto palBufferConfig = mPlatform.getPalBufferConfig(ringBufSizeInBytes, ringBufCount);
@@ -952,6 +989,9 @@ void StreamInPrimary::shutdown_I() {
         std::get<CompressCapture>(mExt).setPalHandle(nullptr);
     }
     mPalHandle = nullptr;
+#ifdef OPLUS_OCAI_RECORD
+    mOcaiRecord.reset();
+#endif
     GCOV_DUMP();
 }
 
