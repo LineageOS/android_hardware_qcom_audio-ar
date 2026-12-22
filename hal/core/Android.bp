@@ -15,7 +15,10 @@ cc_library_shared {
         "-Wextra",
         "-Werror",
         "-Wthread-safety",
-    ] + select(soong_config_variable("qtiaudio", "pal_oplus_speaker_protection"), {
+    ] + select(soong_config_variable("qtiaudio", "oplus_ocai_record"), {
+        true: ["-DOPLUS_OCAI_RECORD"],
+        default: [],
+    }) + select(soong_config_variable("qtiaudio", "pal_oplus_speaker_protection"), {
         true: ["-DPAL_OPLUS_SPEAKER_PROTECTION"],
         default: [],
     }),
@@ -95,7 +98,10 @@ cc_library_static {
         "-Wthread-safety",
     ],
 
-    srcs: ["extensions/AudioExtension.cpp"],
+    srcs: ["extensions/AudioExtension.cpp"] + select(soong_config_variable("qtiaudio", "oplus_ocai_record"), {
+        true: ["extensions/OcaiRecord.cpp"],
+        default: [],
+    }),
 
     export_include_dirs: ["extensions/include"],
 
@@ -126,7 +132,10 @@ cc_library_static {
         "libutils",
         "libxml2",
         "qti-audio-types-aidl-V1-ndk",
-    ],
+    ] + select(soong_config_variable("qtiaudio", "oplus_ocai_record"), {
+        true: ["libaudioplatformconverter.qti"],
+        default: [],
+    }),
 }
 
 cc_library_static {
