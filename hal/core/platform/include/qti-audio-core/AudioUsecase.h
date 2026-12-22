@@ -194,7 +194,7 @@ class MmapUsecaseBase {
     MmapUsecaseBase(MmapBufferImpl* const streamImpl,
                     const ::aidl::android::media::audio::common::AudioPortConfig& mixPortConfig,
                     bool input)
-        : mMixPortConfig(mixPortConfig), mIsInput(input), mStreamImpl(streamImpl) {}
+        : mIsInput(input), mMixPortConfig(mixPortConfig), mStreamImpl(streamImpl) {}
     virtual ~MmapUsecaseBase() {}
     virtual void setPalHandle(pal_stream_handle_t* handle);
 
