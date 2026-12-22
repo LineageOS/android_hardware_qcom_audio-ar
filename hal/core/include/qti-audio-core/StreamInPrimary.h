@@ -9,6 +9,9 @@
 #include <qti-audio-core/AudioUsecase.h>
 #include <qti-audio-core/MmapBufferImpl.h>
 #include <qti-audio-core/Stream.h>
+#ifdef OPLUS_OCAI_RECORD
+#include <extensions/OcaiRecord.h>
+#endif
 namespace qti::audio::core {
 
 class StreamInPrimary : public StreamIn, public StreamCommonImpl, public MmapBufferImpl {
@@ -120,6 +123,10 @@ class StreamInPrimary : public StreamIn, public StreamCommonImpl, public MmapBuf
     std::string mLogPrefix = "";
     int32_t isECEnabledCount = 0;
     int32_t isNSEnabledCount = 0;
+#ifdef OPLUS_OCAI_RECORD
+    std::unique_ptr<OcaiRecord> mOcaiRecord;
+    size_t mTransferSizeBytes{getContext().getBufferSizeInFrames() * mFrameSizeBytes};
+#endif
 };
 
 } // namespace qti::audio::core
