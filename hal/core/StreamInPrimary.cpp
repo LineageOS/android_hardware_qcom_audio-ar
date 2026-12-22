@@ -474,8 +474,25 @@ void StreamInPrimary::resume() {
     return ::android::OK;
 }
 
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+static void setVoiceRx(bool aec, bool ns) {
+    pal_param_oplus_voice_rx_t voiceRx{
+            .effect = aec == ns ? PAL_AUDIO_EFFECT_ECNS
+                                : (aec ? PAL_AUDIO_EFFECT_EC : PAL_AUDIO_EFFECT_NS),
+            .enable = aec || ns};
+    if (::pal_set_param(PAL_PARAM_ID_OPLUS_VOICE_RX, &voiceRx, sizeof(voiceRx))) {
+        LOG(ERROR) << __func__ << ": PAL_PARAM_ID_OPLUS_VOICE_RX failed";
+    }
+}
+#endif
+
 void StreamInPrimary::shutdown() {
     std::lock_guard l(mSyncLock);
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+    if (getAudioSource(mMixPortConfig) == AudioSource::VOICE_COMMUNICATION) {
+        setVoiceRx(false, false);
+    }
+#endif
     return shutdown_I();
 }
 
@@ -641,6 +658,9 @@ ndk::ScopedAStatus StreamInPrimary::addEffect(const std::shared_ptr<IEffect>& in
         if (!mAECEnabled) {
             mAECEnabled = true;
             applyEffects();
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+            setVoiceRx(mAECEnabled, mNSEnabled);
+#endif
         }
         isECEnabledCount++;
         LOG(VERBOSE) << __func__ << mLogPrefix << " isECEnabledCount:" << isECEnabledCount;
@@ -648,6 +668,9 @@ ndk::ScopedAStatus StreamInPrimary::addEffect(const std::shared_ptr<IEffect>& in
         if (!mNSEnabled) {
             mNSEnabled = true;
             applyEffects();
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+            setVoiceRx(mAECEnabled, mNSEnabled);
+#endif
         }
         isNSEnabledCount++;
         LOG(VERBOSE) << __func__ << mLogPrefix << " isNSEnabledCount:" << isNSEnabledCount;
@@ -676,6 +699,9 @@ ndk::ScopedAStatus StreamInPrimary::removeEffect(const std::shared_ptr<IEffect>&
             LOG(VERBOSE) << __func__ << mLogPrefix << " removing EC effect";
             mAECEnabled = false;
             applyEffects();
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+            setVoiceRx(mAECEnabled, mNSEnabled);
+#endif
         }
     } else if (typeUUID == stringToUuid(Descriptor::EFFECT_TYPE_UUID_NS)) {
         isNSEnabledCount--;
@@ -684,6 +710,9 @@ ndk::ScopedAStatus StreamInPrimary::removeEffect(const std::shared_ptr<IEffect>&
             LOG(VERBOSE) << __func__ << mLogPrefix << " removing NS effect";
             mNSEnabled = false;
             applyEffects();
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+            setVoiceRx(mAECEnabled, mNSEnabled);
+#endif
         }
     }
 

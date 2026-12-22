@@ -147,6 +147,12 @@ ndk::ScopedAStatus Telephony::switchAudioMode(AudioMode newAudioMode) {
     }
 
     mAudioMode = newAudioMode;
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+    pal_param_oplus_audio_mode_t palMode{.mode = static_cast<int32_t>(newAudioMode)};
+    if (::pal_set_param(PAL_PARAM_ID_OPLUS_AUDIO_MODE, &palMode, sizeof(palMode))) {
+        LOG(ERROR) << __func__ << ": PAL_PARAM_ID_OPLUS_AUDIO_MODE failed";
+    }
+#endif
     LOG(DEBUG) << __func__ << ": switching to AudioMode:" << toString(mAudioMode);
     return ndk::ScopedAStatus::ok();
 }
