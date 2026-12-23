@@ -47,6 +47,7 @@ constexpr std::array kCalibrationFiles = {
 };
 
 constexpr uint32_t kInputSampleRate = 48000;
+constexpr uint32_t kUltraLowLatencyPalBufferMs = 1;
 
 constexpr uint32_t kFormatS16 = 0;
 constexpr uint32_t kFormatS32 = 1;
@@ -59,6 +60,9 @@ constexpr int kQueryOutputBufferSize = 3;
 
 constexpr int kParamParamsPath = 0;
 constexpr int kParamInstanceConfig = 1;
+
+constexpr int32_t kRecordTypeNormal = 0;
+constexpr int32_t kRecordTypeLowLatency = 1;
 
 struct OcaiBufferSize {
     OcaiMediaFormat format;
@@ -206,8 +210,13 @@ std::optional<PcmType> getPcmType(uint32_t format) {
 }
 
 std::optional<OcaiMediaFormat> getOutputFormat(const AudioPortConfig& mixPortConfig) {
-    if (getUsecaseTag(mixPortConfig) != Usecase::PCM_RECORD) {
-        return std::nullopt;
+    switch (getUsecaseTag(mixPortConfig)) {
+        case Usecase::PCM_RECORD:
+        case Usecase::FAST_RECORD:
+        case Usecase::ULTRA_FAST_RECORD:
+            break;
+        default:
+            return std::nullopt;
     }
 
     switch (getAudioSource(mixPortConfig).value_or(AudioSource::DEFAULT)) {
@@ -326,9 +335,11 @@ const OcaiLibrary* getLibrary() {
     return library.get();
 }
 
-size_t getOutputBufferSize(const OcaiLibrary& library, const OcaiMediaFormat& output) {
+size_t getOutputBufferSize(const OcaiLibrary& library, const OcaiMediaFormat& output,
+                           bool lowLatency) {
     OcaiBufferSize bufferSize{};
     bufferSize.format = output;
+    bufferSize.lowLatency = lowLatency;
     if (library.query(kQueryOutputBufferSize, &bufferSize, sizeof(bufferSize))) {
         return 0;
     }
@@ -337,16 +348,21 @@ size_t getOutputBufferSize(const OcaiLibrary& library, const OcaiMediaFormat& ou
 
 } // namespace
 
-size_t OcaiRecord::getFrameCount(const AudioPortConfig& mixPortConfig, size_t frameCount) {
-    const OcaiLibrary* library = getLibrary();
-    if (library == nullptr) {
-        return frameCount;
-    }
+size_t OcaiRecord::getFrameCount(const AudioPortConfig& mixPortConfig, const AudioDevice& device,
+                                 size_t frameCount) {
     const auto output = getOutputFormat(mixPortConfig);
     if (!output) {
         return frameCount;
     }
-    const size_t outputBufferSize = getOutputBufferSize(*library, *output);
+    const bool lowLatency = getUsecaseTag(mixPortConfig) != Usecase::PCM_RECORD;
+    if (lowLatency && isInputAFEProxyDevice(device)) {
+        return frameCount;
+    }
+    const OcaiLibrary* library = getLibrary();
+    if (library == nullptr) {
+        return frameCount;
+    }
+    const size_t outputBufferSize = getOutputBufferSize(*library, *output, lowLatency);
     if (outputBufferSize == 0) {
         return frameCount;
     }
@@ -357,16 +373,18 @@ std::unique_ptr<OcaiRecord> OcaiRecord::create(const AudioPortConfig& mixPortCon
                                                const std::vector<AudioDevice>& devices,
                                                size_t transferSizeBytes,
                                                pal_stream_attributes* attributes) {
-    const OcaiLibrary* library = getLibrary();
-    if (library == nullptr || attributes->type == PAL_STREAM_PROXY) {
+    const auto output = getOutputFormat(mixPortConfig);
+    if (!output || attributes->type == PAL_STREAM_PROXY) {
         return nullptr;
     }
-    const auto output = getOutputFormat(mixPortConfig);
-    if (!output) {
+    const OcaiLibrary* library = getLibrary();
+    if (library == nullptr) {
         return nullptr;
     }
 
-    const size_t outputBufferSize = getOutputBufferSize(*library, *output);
+    const bool lowLatency = attributes->type == PAL_STREAM_LOW_LATENCY ||
+                            attributes->type == PAL_STREAM_ULTRA_LOW_LATENCY;
+    const size_t outputBufferSize = getOutputBufferSize(*library, *output, lowLatency);
     if (outputBufferSize == 0) {
         LOG(ERROR) << __func__ << ": no output buffer size";
         return nullptr;
@@ -395,10 +413,14 @@ std::unique_ptr<OcaiRecord> OcaiRecord::create(const AudioPortConfig& mixPortCon
 
     std::unique_ptr<OcaiRecord> record(new OcaiRecord(*library,
             getAudioSource(mixPortConfig).value_or(AudioSource::DEFAULT), getDevice(devices),
-            *output, input, outputBufferSize));
+            *output, input, outputBufferSize, lowLatency));
     if (library->create(&record->mContext) || record->mContext.ops == nullptr) {
         LOG(ERROR) << __func__ << ": failed to create the algorithm context";
         return nullptr;
+    }
+    if (attributes->type == PAL_STREAM_ULTRA_LOW_LATENCY) {
+        record->mPalBufferSize = kUltraLowLatencyPalBufferMs * input.sampleRate / 1000 *
+                                 getSampleSizeInBytes(input.format) * input.channels;
     }
     {
         std::lock_guard l(record->mLock);
@@ -417,27 +439,33 @@ std::unique_ptr<OcaiRecord> OcaiRecord::create(const AudioPortConfig& mixPortCon
         mediaConfig.aud_fmt_id = PlatformConverter::getPalFormatId(format);
         mediaConfig.bit_width = PlatformConverter::getBitWidthForAidlPCM(format);
     }
-    LOG(INFO) << __func__ << ": output rate " << output->sampleRate << " format "
-              << output->format << " channels " << output->channels << " size "
-              << outputBufferSize << ", input rate " << input.sampleRate << " format "
-              << input.format << " size " << record->mInputBufferSize;
+    LOG(INFO) << __func__ << ": low latency " << lowLatency << ", output rate "
+              << output->sampleRate << " format " << output->format << " channels "
+              << output->channels << " size " << outputBufferSize << ", input rate "
+              << input.sampleRate << " format " << input.format << " size "
+              << record->mInputBufferSize << ", PAL buffer size " << record->mPalBufferSize;
     return record;
 }
 
 OcaiRecord::OcaiRecord(const OcaiLibrary& library, AudioSource source, Device device,
                        const OcaiMediaFormat& output, const OcaiMediaFormat& input,
-                       size_t outputBufferSize)
+                       size_t outputBufferSize, bool lowLatency)
     : mLibrary(library),
       mSource(source),
       mOutput(output),
       mInput(input),
       mOutputBufferSize(outputBufferSize),
+      mLowLatency(lowLatency),
       mDevice(device) {
-    const size_t outputSampleRate = output.sampleRate == 11025 ? 11000 : output.sampleRate;
+    const size_t outputSampleRate =
+            (lowLatency || output.sampleRate == 11025) && output.sampleRate % 11025 == 0
+                    ? output.sampleRate / 11025 * 11000
+                    : output.sampleRate;
     const size_t outputFrames =
             outputBufferSize / (getSampleSizeInBytes(output.format) * output.channels);
     mInputBufferSize = outputFrames * input.sampleRate * input.channels *
                        getSampleSizeInBytes(input.format) / outputSampleRate;
+    mPalBufferSize = mInputBufferSize;
     mBuffer.resize(std::max(mInputBufferSize, outputBufferSize));
 }
 
@@ -515,6 +543,7 @@ void OcaiRecord::start_l() {
     }
     OcaiInstanceConfig instanceConfig{};
     instanceConfig.profile = mProfile;
+    instanceConfig.recordType = mLowLatency ? kRecordTypeLowLatency : kRecordTypeNormal;
     if (int ret = ops->setParam(&mContext, kParamInstanceConfig, &instanceConfig,
                                 sizeof(instanceConfig));
         ret) {
@@ -596,8 +625,9 @@ size_t OcaiRecord::process(void* buffer, size_t bytesRead) {
             memset(buffer, 0, mOutputBufferSize);
         }
     }
-    return bytesRead * mOutput.sampleRate / mInput.sampleRate /
-           (getSampleSizeInBytes(mInput.format) * mInput.channels);
+    return std::min(bytesRead * mOutput.sampleRate / mInput.sampleRate /
+                            (getSampleSizeInBytes(mInput.format) * mInput.channels),
+                    mOutputBufferSize / (getSampleSizeInBytes(mOutput.format) * mOutput.channels));
 }
 
 } // namespace qti::audio::core

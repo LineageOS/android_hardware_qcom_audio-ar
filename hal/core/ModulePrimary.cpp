@@ -319,8 +319,10 @@ void ModulePrimary::onNewPatchCreation(const std::vector<AudioPortConfig*>& sour
     }
     auto numFrames = mPlatform.getMinimumStreamSizeFrames(sources, sinks);
 #ifdef OPLUS_OCAI_RECORD
-    if (isInputMixPortConfig(*sinks.at(0))) {
-        numFrames = OcaiRecord::getFrameCount(*sinks.at(0), numFrames);
+    if (isInputMixPortConfig(*sinks.at(0)) && isDevicePortConfig(*sources.at(0))) {
+        numFrames = OcaiRecord::getFrameCount(
+                *sinks.at(0), sources.at(0)->ext.get<AudioPortExt::Tag::device>().device,
+                numFrames);
     }
 #endif
     if (numFrames < kMinimumStreamBufferSizeFrames) {

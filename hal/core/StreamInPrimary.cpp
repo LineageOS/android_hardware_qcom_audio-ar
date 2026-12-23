@@ -841,10 +841,8 @@ void StreamInPrimary::configure() {
     }
 
 #ifdef OPLUS_OCAI_RECORD
-    if (mTag == Usecase::PCM_RECORD) {
-        mOcaiRecord = OcaiRecord::create(mMixPortConfig, mConnectedDevices, mTransferSizeBytes,
-                                         attr.get());
-    }
+    mOcaiRecord = OcaiRecord::create(mMixPortConfig, mConnectedDevices, mTransferSizeBytes,
+                                     attr.get());
 #endif
 
     uint64_t cookie = reinterpret_cast<uint64_t>(this);
@@ -870,7 +868,7 @@ void StreamInPrimary::configure() {
     }
 #ifdef OPLUS_OCAI_RECORD
     if (mOcaiRecord) {
-        bufConfig.bufferSize = mOcaiRecord->getInputBufferSize();
+        bufConfig.bufferSize = mOcaiRecord->getPalBufferSize();
     }
 #endif
     const size_t ringBufSizeInBytes = bufConfig.bufferSize;

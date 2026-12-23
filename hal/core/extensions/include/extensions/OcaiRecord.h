@@ -51,7 +51,7 @@ class OcaiRecord {
   public:
     static size_t getFrameCount(
             const ::aidl::android::media::audio::common::AudioPortConfig& mixPortConfig,
-            size_t frameCount);
+            const ::aidl::android::media::audio::common::AudioDevice& device, size_t frameCount);
 
     static std::unique_ptr<OcaiRecord> create(
             const ::aidl::android::media::audio::common::AudioPortConfig& mixPortConfig,
@@ -59,7 +59,7 @@ class OcaiRecord {
             size_t transferSizeBytes, pal_stream_attributes* attributes);
     ~OcaiRecord();
 
-    size_t getInputBufferSize() const { return mInputBufferSize; }
+    size_t getPalBufferSize() const { return mPalBufferSize; }
 
     void setDevices(
             const std::vector<::aidl::android::media::audio::common::AudioDevice>& devices);
@@ -74,7 +74,7 @@ class OcaiRecord {
     OcaiRecord(const OcaiLibrary& library,
                ::aidl::android::media::audio::common::AudioSource source, Device device,
                const OcaiMediaFormat& output, const OcaiMediaFormat& input,
-               size_t outputBufferSize);
+               size_t outputBufferSize, bool lowLatency);
 
     static Device getDevice(
             const std::vector<::aidl::android::media::audio::common::AudioDevice>& devices);
@@ -90,8 +90,10 @@ class OcaiRecord {
     const OcaiMediaFormat mOutput;
     const OcaiMediaFormat mInput;
     const size_t mOutputBufferSize;
+    const bool mLowLatency;
 
     size_t mInputBufferSize{0};
+    size_t mPalBufferSize{0};
     std::mutex mLock;
     std::vector<uint8_t> mBuffer;
     OcaiContext mContext{};
