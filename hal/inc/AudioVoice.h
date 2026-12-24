@@ -31,6 +31,8 @@
 #ifndef ANDROID_HARDWARE_AHAL_VOICE_H_
 #define ANDROID_HARDWARE_AHAL_VOICE_H_
 
+#include <memory>
+
 #include "AudioStream.h"
 
 #define BASE_SESS_IDX       0

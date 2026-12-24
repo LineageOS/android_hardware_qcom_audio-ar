@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#include <memory>
 #include <set>
 #include <string>
 
